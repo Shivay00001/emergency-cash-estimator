@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Emergency Cash Estimator — VisionQuantech</title>
+<style>
+body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;max-width:900px;margin:0 auto;padding:24px 16px;color:#111;line-height:1.5}
+h1{font-size:26px;margin:0 0 4px}h2{font-size:20px;margin-top:28px}
+p.sub{color:#555;margin:0 0 20px}
+label{display:block;font-weight:600;margin:14px 0 4px}
+input[type=text],input[type=number],input[type=date],textarea,select{width:100%;padding:9px 10px;border:1px solid #bbb;border-radius:6px;font:inherit;box-sizing:border-box}
+textarea{min-height:64px}small{color:#666;font-weight:400}
+button{padding:10px 18px;border:0;border-radius:6px;background:#111;color:#fff;font:inherit;cursor:pointer;margin:12px 8px 0 0}
+button.secondary{background:#eee;color:#111}
+#status{color:#555;margin-top:10px}
+.card{border:1px solid #ddd;border-radius:8px;padding:14px 16px;margin:14px 0}
+.err{color:#b00020;white-space:pre-wrap}.note{color:#555;font-size:14px}
+.saved{border-top:1px solid #ddd;margin-top:24px;padding-top:8px}
+.saved li{margin:6px 0}
+</style>
+</head>
+<body>
+<h1>Emergency Cash Estimator</h1>
+<p class="sub">From cash on hand and monthly essential expenses, how long does the cash last? Runway = cash &divide; (expenses &minus; income). <b>All assumptions are shown on the result</b> — 1 month = 30 days, expenses and income flat, no interest, inflation, loans or one-off costs. Planning estimate only, not financial advice.</p>
+<form id="f" onsubmit="calc();return false;">
+<label>Current cash on hand (Rs) * <input type="number" min="0" step="any" data-f="current_cash" placeholder="90000"></label>
+<label>Monthly essential expenses (Rs) * <small>Rent, food, utilities, EMIs — essentials only.</small> <input type="number" min="0" step="any" data-f="monthly_expenses" placeholder="30000"></label>
+<label>Monthly income (Rs) — optional, 0 if none <input type="number" min="0" step="any" data-f="monthly_income" placeholder="0"></label>
+<label>Reference date (defaults to today) <input type="date" data-f="reference_date"></label>
+<button type="submit">Estimate runway</button>
+<button type="button" class="secondary" id="savebtn" style="display:none" onclick="save()">Save result</button>
+</form>
+<p id="status"></p>
+<div id="out"></div>
+<div class="saved"><h2>Saved results</h2><ul id="saved"></ul></div>
+<script>
+function render(r){
+  let h='<div class="card"><h2>'+esc(r.title)+'</h2><p>'+esc(r.verdict)+'</p><p>Net monthly burn: <b>Rs '+r.net_monthly_burn.toLocaleString('en-IN',{minimumFractionDigits:2})+'</b></p>';
+  if(r.months_of_runway!==null){
+    h+='<p>Runway: <b>'+r.months_of_runway+' month(s) / '+r.days_of_runway+' day(s)</b><br>Cash runs out around: <b>'+esc(r.runway_end_date)+'</b></p>';
+  } else {
+    h+='<p>Runway: <b>indefinite (no net burn)</b></p>';
+  }
+  h+='<ul>'+r.breakdown.map(b=>'<li>'+esc(b)+'</li>').join('')+'</ul><p class="note">'+r.footnotes.map(esc).join('<br>')+'</p></div>';
+  return h;
+}
+async function calc(){
+  const body={};
+  document.querySelectorAll('[data-f]').forEach(el=>{
+    if(el.type==='checkbox'){body[el.dataset.f]=el.checked;}
+    else if(el.type==='number'){body[el.dataset.f]=el.value===''?'':Number(el.value);}
+    else{body[el.dataset.f]=el.value;}
+  });
+  if(!body.reference_date)delete body.reference_date;
+  if(body.monthly_income==='')body.monthly_income=0;
+  const r=await fetch('/api/calc',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  const j=await r.json();
+  const out=document.getElementById('out');
+  if(!r.ok){out.innerHTML='<p class="err">'+esc(j.error||'error')+'</p>';return;}
+  window._last=j.result;
+  out.innerHTML=render(j.result);
+  document.getElementById('savebtn').style.display='';
+}
+function esc(s){return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+async function save(){
+  const r=await fetch('/api/save',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({result:window._last})});
+  const j=await r.json();
+  document.getElementById('status').textContent=r.ok?('Saved — id '+j.id):('Save failed: '+(j.error||'error'));
+  list();
+}
+async function list(){
+  const r=await fetch('/api/items');const j=await r.json();
+  document.getElementById('saved').innerHTML=j.items.map(e=>'<li>'+esc(e.title)+' <button onclick="delid(\''+e.id+'\')">Delete</button> <a href="/api/export/'+e.id+'?fmt=md">md</a> <a href="/api/export/'+e.id+'?fmt=txt">txt</a> <a href="/api/export/'+e.id+'?fmt=json">json</a></li>').join('')||'<li>No saved results yet.</li>';
+}
+async function delid(id){
+  await fetch('/api/delete',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id})});
+  list();
+}
+list();
+</script>
+</body>
+</html>
