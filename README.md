@@ -1,5 +1,7 @@
 # Emergency Cash Estimator
 
+Built by [VisionQuantech](https://visionquantech.com) — AI agents, apps & tools for small businesses.
+
 From current cash on hand and monthly essential expenses, estimate how many months/days the cash lasts. All assumptions are shown on the result.
 
 ## Run
